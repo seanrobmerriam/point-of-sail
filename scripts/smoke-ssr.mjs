@@ -15,11 +15,12 @@ try {
   assert.ok(base, "The production server should report a listening URL");
 
   for (const [path, status, heading, productCount] of [
-    ["/", 200, "Register", 4],
-    ["/products", 200, "Products", 8],
-    ["/products?category=bakery", 200, "Bakery", 2],
-    ["/products?category=unknown", 200, "Products", 8],
-    ["/products?category=bakery&category=coffee", 200, "Products", 8],
+    ["/", 200, "Register", 8],
+    ["/products", 200, "Products", 24],
+    ["/products?category=bakery", 200, "Bakery", 6],
+    ["/products?category=unknown", 200, "Products", 24],
+    ["/products?category=bakery&category=coffee", 200, "Products", 24],
+    ["/manage-products", 200, "Manage products", 0],
     ["/sales", 200, "Sales", 0],
     ["/taxes", 200, "Taxes", 0],
     ["/settings", 200, "Settings", 0],
@@ -27,12 +28,33 @@ try {
   ]) {
     const response = await fetch(base + path);
     assert.equal(response.status, status, path);
+    assert.match(response.headers.get("cache-control") ?? "", /private, no-store/, path);
+    assert.match(response.headers.get("x-request-id") ?? "", /^[a-f0-9-]{36}$/, path);
     const html = await response.text();
     const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
     assert.match(markup, new RegExp(`<h1[^>]*>${heading}</h1>`), path);
     assert.equal([...markup.matchAll(/aria-label="Add [^"]+ to order"/g)].length, productCount, path);
 
+    if (productCount > 0) {
+      assert.match(markup, /<h2 id="order-title">Current order<\/h2>/);
+      assert.match(markup, /No items yet\./);
+    }
+
+    if (path === "/manage-products") {
+      assert.match(markup, /A manager session is required/);
+      assert.doesNotMatch(markup, /Save product/);
+    }
+
+    if (path === "/settings") {
+      assert.match(markup, /action="\/api\/operator-session"/);
+      assert.match(markup, /Operator access key/);
+    }
+
     if (path === "/") {
+      assert.deepEqual([...markup.matchAll(/aria-label="Add ([^"]+) to order"/g)].map((match) => match[1]), [
+        "Drip Coffee", "Cappuccino", "Iced Latte", "Chai Latte", "Butter Croissant",
+        "Cinnamon Roll", "Avocado Toast", "Breakfast Sandwich",
+      ]);
       for (const section of ["Most Ordered", "Product Categories"]) {
         assert.match(markup, new RegExp(`<h2[^>]*>${section}</h2>`));
       }

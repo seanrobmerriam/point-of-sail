@@ -1,18 +1,11 @@
-import pg from "pg";
+import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
-const config = z.object({
-  DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }).optional(),
-}).safeParse(process.env);
+const config = z.object({ SQLITE_PATH: z.string().trim().min(1).optional() }).safeParse(process.env);
+if (!config.success) throw new Error("SQLITE_PATH must be a non-empty file path.");
 
-if (!config.success) {
-  throw new Error("DATABASE_URL must be a PostgreSQL connection URL.");
-}
-
-export const database = config.data.DATABASE_URL
-  ? new pg.Pool({ connectionString: config.data.DATABASE_URL, connectionTimeoutMillis: 5000 })
+export const database = config.data.SQLITE_PATH
+  ? new DatabaseSync(config.data.SQLITE_PATH)
   : undefined;
 
-database?.on("error", (error) => {
-  console.error("Idle PostgreSQL connection failed", { name: error.name });
-});
+database?.exec("PRAGMA busy_timeout = 5000");
